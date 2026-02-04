@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrar - ZapZap 2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand__logo">💬</div>
+        <h1 class="auth-title">ZapZap 2</h1>
+        <p class="auth-subtitle">Faça login para continuar</p>
+      </div>
+      
+      <form class="auth-form" id="signinForm">
+        <div class="auth-form__group">
+          <input 
+            type="text" 
+            id="username" 
+            name="username" 
+            placeholder="Nome de usuário" 
+            required 
+            autofocus
+            autocomplete="username"
+          >
+        </div>
+        
+        <div class="auth-form__group">
+          <input 
+            type="password" 
+            id="password" 
+            name="password" 
+            placeholder="Senha" 
+            required
+            autocomplete="current-password"
+          >
+        </div>
+
+        <div id="errorMessage" class="auth-error hidden"></div>
+        
+        <button type="submit" class="auth-button">Entrar</button>
+      </form>
+
+      <div class="auth-footer">
+        <p>Não tem uma conta? <a href="/signup" class="auth-link">Criar conta</a></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('signinForm');
+    const errorMessage = document.getElementById('errorMessage');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+
+      try {
+        const response = await fetch('/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ username, password })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          window.location.href = '/conversas';
+        } else {
+          errorMessage.textContent = data.message || 'Erro ao fazer login';
+          errorMessage.classList.remove('hidden');
+        }
+      } catch (error) {
+        errorMessage.textContent = 'Erro ao conectar com o servidor';
+        errorMessage.classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>

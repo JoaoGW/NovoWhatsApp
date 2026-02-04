@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Criar Conta - ZapZap 2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand__logo">💬</div>
+        <h1 class="auth-title">ZapZap 2</h1>
+        <p class="auth-subtitle">Crie sua conta</p>
+      </div>
+      
+      <form class="auth-form" id="signupForm">
+        <div class="auth-form__group">
+          <input 
+            type="text" 
+            id="username" 
+            name="username" 
+            placeholder="Nome de usuário" 
+            required 
+            autofocus
+            autocomplete="username"
+            minlength="3"
+            maxlength="20"
+          >
+          <small class="auth-hint">3-20 caracteres</small>
+        </div>
+        
+        <div class="auth-form__group">
+          <input 
+            type="password" 
+            id="password" 
+            name="password" 
+            placeholder="Senha" 
+            required
+            autocomplete="new-password"
+            minlength="6"
+          >
+          <small class="auth-hint">Mínimo 6 caracteres</small>
+        </div>
+
+        <div class="auth-form__group">
+          <input 
+            type="password" 
+            id="confirmPassword" 
+            name="confirmPassword" 
+            placeholder="Confirme a senha" 
+            required
+            autocomplete="new-password"
+            minlength="6"
+          >
+        </div>
+
+        <div id="errorMessage" class="auth-error hidden"></div>
+        <div id="successMessage" class="auth-success hidden"></div>
+        
+        <button type="submit" class="auth-button">Criar Conta</button>
+      </form>
+
+      <div class="auth-footer">
+        <p>Já tem uma conta? <a href="/signin" class="auth-link">Fazer login</a></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('signupForm');
+    const errorMessage = document.getElementById('errorMessage');
+    const successMessage = document.getElementById('successMessage');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+      const confirmPassword = document.getElementById('confirmPassword').value;
+
+      errorMessage.classList.add('hidden');
+      successMessage.classList.add('hidden');
+
+      if (password !== confirmPassword) {
+        errorMessage.textContent = 'As senhas não coincidem';
+        errorMessage.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        const response = await fetch('/signup', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ username, password })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          successMessage.textContent = data.message || 'Conta criada com sucesso!';
+          successMessage.classList.remove('hidden');
+          
+          // Redirecionar para login após 2 segundos
+          setTimeout(() => {
+            window.location.href = '/signin';
+          }, 2000);
+        } else {
+          errorMessage.textContent = data.message || 'Erro ao criar conta';
+          errorMessage.classList.remove('hidden');
+        }
+      } catch (error) {
+        errorMessage.textContent = 'Erro ao conectar com o servidor';
+        errorMessage.classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>

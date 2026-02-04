@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>ZapZap 2</title>
+        <link rel="stylesheet" href="/static/styles.css" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+            rel="stylesheet"
+        />
+    </head>
+    <body>
+        <div class="app">
+            <aside class="sidebar">
+                <header class="sidebar__header">
+                    <div class="brand">
+                        <div class="brand__logo">
+                            <img src="/static/chat-icon.svg" alt="App de mensagens" />
+                        </div>
+                        <div class="brand__text">
+                            <strong>ZapZap 2</strong>
+                        </div>
+                    </div>
+                    <button id="new-chat" class="icon-button" title="Nova conversa">+</button>
+                </header>
+
+                <div class="sidebar__search">
+                    <input type="text" placeholder="Buscar conversa" />
+                </div>
+
+                <div class="sidebar__list" id="chat-list">
+                    <div class="chat-item chat-item--active" id="chat-item-active">
+                        <div class="chat-item__avatar" id="chat-avatar">G</div>
+                        <div class="chat-item__content">
+                            <div class="chat-item__title" id="chat-title">Grupo dos Amigos</div>
+                            <div class="chat-item__preview" id="last-message-preview">
+                                Sem mensagens ainda
+                            </div>
+                        </div>
+                        <div class="chat-item__meta">
+                            <span id="last-message-time">--:--</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <main class="chat">
+                <header class="chat__header">
+                    <div class="chat__title">
+                        <div class="chat__avatar" id="header-avatar">G</div>
+                        <div>
+                            <strong id="header-title">Grupo dos Amigos</strong>
+                            <span id="connection-status" class="status">Conectando...</span>
+                        </div>
+                    </div>
+                    <div class="chat__actions">
+                        <button id="info-button" class="icon-button" title="Informações">i</button>
+                        <button id="menu-button" class="icon-button" title="Menu">⋮</button>
+                    </div>
+                </header>
+
+                <section class="chat__messages" id="messages"></section>
+
+                <footer class="chat__composer">
+                    <form id="form" autocomplete="off">
+                        <div class="composer">
+                            <input
+                                id="input"
+                                type="text"
+                                placeholder="Digite uma mensagem"
+                                maxlength="500"
+                            />
+                            <button id="send" type="submit">Enviar</button>
+                        </div>
+                        <div class="composer__meta">
+                            <span id="char-count">0/500</span>
+                            <span id="typing-indicator" class="typing hidden">Digitando...</span>
+                        </div>
+                    </form>
+                </footer>
+            </main>
+        </div>
+
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/3.0.4/socket.io.js"></script>
+        <script>
+            const socket = io.connect('http://' + document.domain + ':' + location.port);
+            const form = document.getElementById('form');
+            const input = document.getElementById('input');
+            const messages = document.getElementById('messages');
+            const status = document.getElementById('connection-status');
+            const lastPreview = document.getElementById('last-message-preview');
+            const lastTime = document.getElementById('last-message-time');
+            const charCount = document.getElementById('char-count');
+            const typingIndicator = document.getElementById('typing-indicator');
+            const newChatButton = document.getElementById('new-chat');
+            const infoButton = document.getElementById('info-button');
+            const menuButton = document.getElementById('menu-button');
+            const headerTitle = document.getElementById('header-title');
+            const headerAvatar = document.getElementById('header-avatar');
+            const chatTitle = document.getElementById('chat-title');
+            const chatAvatar = document.getElementById('chat-avatar');
+
+            const formatTime = () => {
+                const now = new Date();
+                return now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            };
+
+            const appendMessage = (text, mine = false) => {
+                const bubble = document.createElement('div');
+                bubble.className = `message ${mine ? 'message--me' : 'message--them'}`;
+                bubble.innerHTML = `
+                    <div class="message__bubble">
+                        <p>${text}</p>
+                        <span>${formatTime()}</span>
+                    </div>
+                `;
+                messages.appendChild(bubble);
+                messages.scrollTop = messages.scrollHeight;
+                lastPreview.textContent = text;
+                lastTime.textContent = formatTime();
+            };
+
+            socket.on('connect', function () {
+                status.textContent = 'Online';
+                status.classList.add('status--online');
+            });
+
+            socket.on('disconnect', function () {
+                status.textContent = 'Offline';
+                status.classList.remove('status--online');
+            });
+
+            socket.on('message', function (msg) {
+                appendMessage(msg, false);
+            });
+
+            socket.on('chat:history', function (history) {
+                if (!Array.isArray(history)) return;
+                messages.innerHTML = '';
+                history.forEach(function (item) {
+                    appendMessage(item.text || item, item.mine);
+                });
+            });
+
+            socket.on('chat:system', function (text) {
+                if (!text) return;
+                const bubble = document.createElement('div');
+                bubble.className = 'message message--system';
+                bubble.innerHTML = `<div class="message__bubble"><p>${text}</p></div>`;
+                messages.appendChild(bubble);
+                messages.scrollTop = messages.scrollHeight;
+            });
+
+            infoButton.addEventListener('click', function () {
+                socket.emit('ui:info', { chat: headerTitle.textContent });
+            });
+
+            menuButton.addEventListener('click', function () {
+                socket.emit('ui:menu', { chat: headerTitle.textContent });
+            });
+
+            newChatButton.addEventListener('click', function () {
+                const name = prompt('Nome do novo contato:');
+                if (!name) return;
+                const initial = name.trim().charAt(0).toUpperCase() || 'N';
+                headerTitle.textContent = name.trim();
+                chatTitle.textContent = name.trim();
+                headerAvatar.textContent = initial;
+                chatAvatar.textContent = initial;
+                messages.innerHTML = '';
+                lastPreview.textContent = 'Sem mensagens ainda';
+                lastTime.textContent = '--:--';
+                socket.emit('chat:new', { name: name.trim() });
+            });
+
+            form.addEventListener('submit', function (event) {
+                event.preventDefault();
+                const text = input.value.trim();
+                if (!text) return;
+                socket.emit('message', text);
+                appendMessage(text, true);
+                input.value = '';
+                charCount.textContent = '0/500';
+            });
+
+            let typingTimeout;
+            input.addEventListener('input', function () {
+                charCount.textContent = `${input.value.length}/500`;
+                typingIndicator.classList.remove('hidden');
+                socket.emit('typing', { chat: headerTitle.textContent });
+                clearTimeout(typingTimeout);
+                typingTimeout = setTimeout(() => {
+                    typingIndicator.classList.add('hidden');
+                    socket.emit('typing:stop', { chat: headerTitle.textContent });
+                }, 800);
+            });
+        </script>
+    </body>
+</html>
