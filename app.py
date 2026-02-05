@@ -4,6 +4,7 @@ from flask_login import LoginManager, login_user, logout_user, current_user, log
 from database import db
 from models.user import User
 from models.contacts import Contacts
+from models.messages import Messages
 import bcrypt
 
 app = Flask(__name__)
@@ -16,9 +17,6 @@ login_manager = LoginManager()
 db.init_app(app)
 login_manager.init_app(app)
 import models
-
-# ARMAZENAMENTO DE INFORMAÇÕES DE MENSAGENS
-historico_mensagens = []
 
 # LOGIN
 @login_manager.user_loader
@@ -227,20 +225,101 @@ def delete_contact(id):
 
   return jsonify({ "message": "Contato excluído com sucesso" })
 
+# ROTAS DE MENSAGENS
+@app.route("/messages/<int:sent_to>", methods=["POST"])
+@login_required
+def register_sent_message(sent_to):
+  origin_user_id = current_user.id
+  data = request.get_json()
+  message_text = data.get("text")
+
+  if not message_text:
+    return jsonify({ "message": "O usuário não enviou nenhum texto no corpo da mensagem" })
+  
+  new_message = Messages(user_id = origin_user_id, contact_id = sent_to, sender_id = origin_user_id, text = message_text)
+  
+  db.session.add(new_message)
+  db.session.commit()
+
+  return jsonify({ "message": "Mensagem enviada por usuário com sucesso" })
+
+@app.route("/messages/<int:contact_id>", methods=["GET"])
+@login_required
+def get_message_history(contact_id):
+  user_id = current_user.id
+
+  if not contact_id:
+    return jsonify({ "message": "Não há um contato com este identificador especificado" }), 401
+  
+  messages_history = Messages.query.filter_by(user_id = user_id, contact_id = contact_id).all()
+
+  if not messages_history:
+    return jsonify({ "message": "Não foi encontrado nenhum histórico de mensagem" }), 401
+  
+  print("Aqui estão todas as mensagens para este identificador => ", messages_history)
+
+  return jsonify({ "message": "O histórico de mensagens foi encontrado com sucesso" })
+
+@app.route("/messages/<int:message_id>", methods=["DELETE"])
+@login_required
+def delete_message(message_id):
+  user_id = current_user.id
+  desired_message = Messages.query.filter_by(id = message_id, user_id = user_id).first()
+
+  if not desired_message:
+    return jsonify({ "message": "Não há uma mensagem com este identificador" }), 401
+  
+  db.session.delete(desired_message)
+  db.session.commit()
+
+  return jsonify({ "message": "Mensagem deletada com sucesso" })
+
 # WEBSOCKETS
 @socketio.on("connect")
 def handle_connect():
   print("Cliente conectado ao servidor")
 
 @socketio.on("message")
-def handle_message_sent(message_text):
-  if (len(message_text) > 0) == False:
-    print("A mensagem enviada está vazia")
+def handle_message_sent(data):
+  # Verificar autenticação
+  if not current_user or not current_user.is_authenticated:
+    socketio.emit("message_error", {"status": "error", "message": "Usuário não autenticado"})
     return
   
-  historico_mensagens.append(message_text)
-  socketio.emit("message", message_text, skip_sid=request.sid)
-  print("Mensagem enviada por usuário com sucesso")
+  user_id = current_user.id
+  
+  if isinstance(data, str):
+    message_text = data
+    contact_id = None
+  else:
+    contact_id = data.get("contact_id")
+    message_text = data.get("text")
+
+  if not contact_id or not message_text:
+    socketio.emit("message_error", {"status": "error", "message": "Dados inválidos"})
+    return
+  
+  try:
+    new_message = Messages(user_id=user_id, contact_id=contact_id, sender_id=user_id, text=message_text)
+    db.session.add(new_message)
+    db.session.commit()
+    
+    # Confirmar ao remetente
+    socketio.emit("message_received", {"status": "ok", "text": message_text, "id": new_message.id})
+    
+    # Enviar para o outro usuário também (broadcast)
+    socketio.emit("new_message", {
+      "sender_id": user_id,
+      "contact_id": contact_id,
+      "text": message_text,
+      "timestamp": new_message.timestamp.isoformat()
+    }, skip_sid=request.sid)  # Envia para todos EXCETO o remetente
+    
+    print(f"Mensagem salva: user_id={user_id}, contact_id={contact_id}, text={message_text}")
+  
+  except Exception as e:
+    print(f"Erro ao salvar mensagem: {e}")
+    socketio.emit("message_error", {"status": "error", "message": str(e)})
 
 @socketio.on("disconnect")
 @login_required

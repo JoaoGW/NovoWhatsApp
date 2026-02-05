@@ -103,6 +103,9 @@
             const chatTitle = document.getElementById('chat-title');
             const chatAvatar = document.getElementById('chat-avatar');
 
+            // Variável para armazenar o contact_id atual
+            let currentContactId = null;
+
             const formatTime = () => {
                 const now = new Date();
                 return now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -126,15 +129,30 @@
             socket.on('connect', function () {
                 status.textContent = 'Online';
                 status.classList.add('status--online');
+                console.log('Conectado ao servidor');
             });
 
             socket.on('disconnect', function () {
                 status.textContent = 'Offline';
                 status.classList.remove('status--online');
+                console.log('Desconectado do servidor');
             });
 
-            socket.on('message', function (msg) {
-                appendMessage(msg, false);
+            // Receber confirmação de mensagem enviada
+            socket.on('message_received', function (data) {
+                console.log('Mensagem confirmada:', data);
+            });
+
+            // Receber novas mensagens de outros usuários
+            socket.on('new_message', function (data) {
+                console.log('Nova mensagem recebida:', data);
+                appendMessage(data.text, false);
+            });
+
+            // Receber erros
+            socket.on('message_error', function (data) {
+                console.error('Erro:', data.message);
+                alert('Erro ao enviar mensagem: ' + data.message);
             });
 
             socket.on('chat:history', function (history) {
@@ -163,8 +181,12 @@
             });
 
             newChatButton.addEventListener('click', function () {
-                const name = prompt('Nome do novo contato:');
+                const contactId = prompt('ID do contato:');
+                if (!contactId) return;
+                const name = prompt('Nome do contato:');
                 if (!name) return;
+                
+                currentContactId = parseInt(contactId);
                 const initial = name.trim().charAt(0).toUpperCase() || 'N';
                 headerTitle.textContent = name.trim();
                 chatTitle.textContent = name.trim();
@@ -173,14 +195,25 @@
                 messages.innerHTML = '';
                 lastPreview.textContent = 'Sem mensagens ainda';
                 lastTime.textContent = '--:--';
-                socket.emit('chat:new', { name: name.trim() });
+                console.log('Selecionado contact_id:', currentContactId);
             });
 
             form.addEventListener('submit', function (event) {
                 event.preventDefault();
                 const text = input.value.trim();
+                
                 if (!text) return;
-                socket.emit('message', text);
+                if (!currentContactId) {
+                    alert('Selecione um contato primeiro');
+                    return;
+                }
+                
+                // Enviar mensagem com contact_id
+                socket.emit('message', { 
+                    contact_id: currentContactId, 
+                    text: text 
+                });
+                
                 appendMessage(text, true);
                 input.value = '';
                 charCount.textContent = '0/500';
